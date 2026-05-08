@@ -13,6 +13,7 @@ Store facts that will still matter later:
 - recurring schedules and automation intent.
 
 Do not store secrets, raw tokens, passwords, private keys, session cookies, or one-time codes.
+If a write is rejected by the secret scanner, rewrite the memory as a procedure or reference without the sensitive value.
 
 ## Retrieval Workflow
 
@@ -20,7 +21,17 @@ Before answering or acting on infrastructure, project maintenance, updates, inci
 1. Search RAG memory with scope-specific terms.
 2. Prefer exact scope matches, then global memories.
 3. Treat memory as context, not proof. Verify live state before high-impact actions.
-4. After completing an incident or configuration change, write a concise memory with the final state.
+4. Pay attention to stale markers. Verify stale or expired memories before relying on them.
+5. After completing an incident or configuration change, write a concise memory with the final state.
+
+## Write Workflow
+
+- Use `upsert` for stable runbooks, decisions, and preferences that may already exist.
+- Use `remember` for new incidents, notes, and one-off facts.
+- Use `update` when a specific memory id needs correction.
+- Use `forget` for wrong or obsolete memories.
+- Use `stats` before maintenance and `vacuum` only when compaction is intended.
+- Use `export`/`import` for migration or backup workflows.
 
 ## Recommended Scopes
 

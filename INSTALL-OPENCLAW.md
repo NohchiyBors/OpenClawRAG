@@ -1,5 +1,7 @@
 # Installing OpenClawRAG Into OpenClaw
 
+Current version: `0.2.0`
+
 This repository is intentionally not deployed automatically.
 
 ## 1. Place The Repo
@@ -42,6 +44,12 @@ as an OpenClaw skill named `openclaw-rag`.
 
 Ask OpenClaw to search memory before doing an OpenClaw maintenance task, then ask it to store a summary after the task.
 
+Local smoke test:
+
+```bash
+npm run smoke
+```
+
 ## 5. First Memories
 
 Seed these:
@@ -50,3 +58,10 @@ Seed these:
 - User-local update decision.
 - Daily update timer schedule.
 - No-secrets memory rule.
+
+## References
+
+- `README.md`: overview and tool reference.
+- `CHANGELOG.md`: version changes.
+- `VERSIONING.md`: release and version bump rules.
+- `skills/openclaw-rag/SKILL.md`: agent behavior instructions.
