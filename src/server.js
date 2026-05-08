@@ -5,12 +5,12 @@ import path from "node:path";
 import readline from "node:readline";
 
 const SERVER_NAME = "openclaw-rag";
-const SERVER_VERSION = "0.2.0";
+const SERVER_VERSION = "0.4.0";
 const DEFAULT_LIMIT = 8;
 const MAX_TEXT_CHARS = 20000;
 const MAX_IMPORT_RECORDS = 10000;
 
-const storePath =
+let storePath =
   process.env.OPENCLAW_RAG_STORE ||
   path.join(os.homedir(), ".openclaw-rag", "memories.jsonl");
 const readOnly = process.env.OPENCLAW_RAG_READONLY === "1";
@@ -86,6 +86,7 @@ function searchable(record) {
   return [
     record.title,
     record.text,
+    record.inboundId,
     record.scope,
     record.kind,
     ...(record.tags || []),
@@ -101,6 +102,12 @@ function normalizeKind(kind) {
   const allowed = new Set(["fact", "decision", "runbook", "incident", "preference", "todo", "note"]);
   const value = String(kind || "note");
   return allowed.has(value) ? value : "note";
+}
+
+function normalizeInboundId(value) {
+  const id = String(value ?? "").trim();
+  if (!id) return "";
+  return id.slice(0, 200);
 }
 
 function parseDate(value, field) {
@@ -143,6 +150,9 @@ function makeRecord(args, existing = {}) {
     createdAt: existing.createdAt || now(),
     updatedAt: now()
   };
+  const inboundId = normalizeInboundId(args.inboundId ?? args.inbound_id ?? existing.inboundId);
+  if (inboundId) next.inboundId = inboundId;
+  else delete next.inboundId;
   if (args.expiresAt !== undefined) next.expiresAt = args.expiresAt ? new Date(parseDate(args.expiresAt, "expiresAt")).toISOString() : undefined;
   if (args.staleAfterDays !== undefined) next.staleAfterDays = Math.max(0, Number(args.staleAfterDays || 0));
   delete next.deletedAt;
@@ -170,6 +180,7 @@ function applyFilters(records, args = {}) {
     .filter((record) => !args.scope || record.scope === args.scope)
     .filter((record) => !args.kind || record.kind === args.kind)
     .filter((record) => !args.source || record.source === args.source)
+    .filter((record) => !normalizeInboundId(args.inboundId ?? args.inbound_id) || record.inboundId === normalizeInboundId(args.inboundId ?? args.inbound_id))
     .filter((record) => !createdAfter || Date.parse(record.createdAt || 0) >= createdAfter)
     .filter((record) => !updatedAfter || Date.parse(record.updatedAt || record.createdAt || 0) >= updatedAfter)
     .filter((record) => requestedTags.every((tag) => (record.tags || []).map(normalizeText).includes(tag)));
@@ -216,6 +227,7 @@ const tools = [
         kind: { type: "string", enum: ["fact", "decision", "runbook", "incident", "preference", "todo", "note"], default: "note" },
         tags: { type: "array", items: { type: "string" }, default: [] },
         source: { type: "string", description: "Where this memory came from.", default: "openclaw" },
+        inboundId: { type: "string", description: "Optional stable inbound queue/message id for traceability." },
         expiresAt: { type: "string", description: "Optional ISO timestamp after which this memory should be treated as stale." },
         staleAfterDays: { type: "number", description: "Optional number of days after update before this memory should be treated as stale." }
       },
@@ -235,6 +247,7 @@ const tools = [
         kind: { type: "string", enum: ["fact", "decision", "runbook", "incident", "preference", "todo", "note"] },
         tags: { type: "array", items: { type: "string" } },
         source: { type: "string" },
+        inboundId: { type: "string" },
         expiresAt: { type: "string" },
         staleAfterDays: { type: "number" }
       },
@@ -253,10 +266,30 @@ const tools = [
         kind: { type: "string", enum: ["fact", "decision", "runbook", "incident", "preference", "todo", "note"], default: "note" },
         tags: { type: "array", items: { type: "string" }, default: [] },
         source: { type: "string", default: "openclaw" },
+        inboundId: { type: "string" },
         expiresAt: { type: "string" },
         staleAfterDays: { type: "number" }
       },
       required: ["title", "text"]
+    }
+  },
+  {
+    name: "ingest_transcript",
+    description: "Idempotently store a transcript produced from QUEUE.jsonl using inbound_id/inboundId as the stable external id.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        inbound_id: { type: "string", description: "Stable id from QUEUE.jsonl. Alias for inboundId." },
+        inboundId: { type: "string", description: "Stable id from QUEUE.jsonl." },
+        transcript: { type: "string", description: "Transcript text to store in RAG." },
+        text: { type: "string", description: "Alias for transcript." },
+        title: { type: "string", description: "Optional title. Defaults to Transcript <inboundId>." },
+        scope: { type: "string", default: "openclaw:inbound" },
+        kind: { type: "string", enum: ["fact", "decision", "runbook", "incident", "preference", "todo", "note"], default: "note" },
+        tags: { type: "array", items: { type: "string" }, default: [] },
+        source: { type: "string", default: "openclaw:queue" },
+        staleAfterDays: { type: "number" }
+      }
     }
   },
   {
@@ -269,6 +302,8 @@ const tools = [
         scope: { type: "string" },
         kind: { type: "string" },
         source: { type: "string" },
+        inboundId: { type: "string" },
+        inbound_id: { type: "string" },
         tags: { type: "array", items: { type: "string" } },
         createdAfter: { type: "string" },
         updatedAfter: { type: "string" },
@@ -286,6 +321,8 @@ const tools = [
         scope: { type: "string" },
         kind: { type: "string" },
         source: { type: "string" },
+        inboundId: { type: "string" },
+        inbound_id: { type: "string" },
         tags: { type: "array", items: { type: "string" } },
         createdAfter: { type: "string" },
         updatedAfter: { type: "string" },
@@ -335,6 +372,8 @@ const tools = [
         scope: { type: "string" },
         kind: { type: "string" },
         source: { type: "string" },
+        inboundId: { type: "string" },
+        inbound_id: { type: "string" },
         tags: { type: "array", items: { type: "string" } },
         createdAfter: { type: "string" },
         updatedAfter: { type: "string" }
@@ -383,6 +422,28 @@ async function callTool(name, args = {}) {
       normalizeText(item.title) === normalizeText(title)
     );
     const record = makeRecord({ ...args, title, scope, kind }, existing || {});
+    appendRecord(record);
+    return toolResult({ ok: true, action: existing ? "updated" : "created", memory: record });
+  }
+
+  if (name === "ingest_transcript") {
+    const inboundId = normalizeInboundId(args.inboundId ?? args.inbound_id);
+    if (!inboundId) throw new Error("ingest_transcript requires inbound_id or inboundId");
+    const transcript = String(args.transcript ?? args.text ?? "").trim();
+    if (!transcript) throw new Error("ingest_transcript requires transcript text");
+    const tags = [...new Set(["inbound", "transcript", ...normalizeTags(args.tags)])];
+    assertNoSecrets(args.title, transcript, tags.join(" "));
+    const existing = latestById().find((item) => item.inboundId === inboundId);
+    const record = makeRecord({
+      title: args.title || `Transcript ${inboundId}`,
+      text: transcript,
+      scope: args.scope || "openclaw:inbound",
+      kind: args.kind || "note",
+      tags,
+      source: args.source || "openclaw:queue",
+      inboundId,
+      staleAfterDays: args.staleAfterDays
+    }, existing || {});
     appendRecord(record);
     return toolResult({ ok: true, action: existing ? "updated" : "created", memory: record });
   }
@@ -531,7 +592,7 @@ async function handle(request) {
 }
 
 async function smoke() {
-  process.env.OPENCLAW_RAG_STORE ||= path.join(os.tmpdir(), `openclaw-rag-${process.pid}.jsonl`);
+  storePath = process.env.OPENCLAW_RAG_STORE || path.join(os.tmpdir(), `openclaw-rag-${process.pid}.jsonl`);
   await callTool("remember", {
     title: "Gateway recovery",
     text: "If OpenClaw gateway is down, check systemctl --user status openclaw-gateway.service and port 18789.",
@@ -539,9 +600,17 @@ async function smoke() {
     kind: "runbook",
     tags: ["gateway", "systemd"]
   });
+  await callTool("ingest_transcript", {
+    inbound_id: "smoke-inbound-1",
+    transcript: "User reported gateway recovery status for inbound smoke test.",
+    scope: "openclaw:inbound"
+  });
   const result = await callTool("search", { query: "gateway port 18789", scope: "openclaw" });
   const parsed = JSON.parse(result.content[0].text);
   if (!parsed.count) throw new Error("Smoke search returned no results");
+  const inboundResult = await callTool("search", { query: "smoke test", inbound_id: "smoke-inbound-1" });
+  const inboundParsed = JSON.parse(inboundResult.content[0].text);
+  if (!inboundParsed.count) throw new Error("Smoke inbound transcript search returned no results");
   console.log("ok");
 }
 

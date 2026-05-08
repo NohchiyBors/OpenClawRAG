@@ -4,7 +4,7 @@ Use this checklist to publish or deploy an OpenClawRAG version.
 
 ## Current Release
 
-Version: `0.2.0`
+Version: `0.4.0`
 
 ## Pre-Release Checks
 

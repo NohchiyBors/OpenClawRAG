@@ -29,4 +29,4 @@ Before publishing or deploying a version:
 
 ## Current Version
 
-`0.2.0`
+`0.4.0`

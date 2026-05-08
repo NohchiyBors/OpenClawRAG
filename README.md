@@ -2,7 +2,7 @@
 
 OpenClawRAG is a small local RAG memory project for OpenClaw.
 
-Current version: `0.2.0`
+Current version: `0.4.0`
 
 It contains:
 
@@ -17,6 +17,7 @@ A skill is good for instructions. RAG memory needs tools. The MCP server gives O
 - `remember`: store a memory;
 - `update`: append an updated version of one memory;
 - `upsert`: update a matching memory or create it;
+- `ingest_transcript`: idempotently store a transcript from `QUEUE.jsonl` by `inbound_id`;
 - `search`: retrieve relevant memories;
 - `list`: inspect recent memories;
 - `get`: read one memory;
@@ -142,6 +143,10 @@ Every memory has:
 - `createdAt`;
 - `updatedAt`.
 
+Optional workflow metadata:
+
+- `inboundId`: stable external id from `QUEUE.jsonl` or the upstream inbound message.
+
 Optional freshness metadata:
 
 - `expiresAt`: ISO timestamp after which the memory is stale;
@@ -158,12 +163,94 @@ Supported filters:
 - `scope`;
 - `kind`;
 - `source`;
+- `inboundId` / `inbound_id`;
 - `tags`;
 - `createdAfter`;
 - `updatedAfter`;
 - `limit` for `search` and `list`.
 
 Prefer specific scopes such as `openclaw`, `server:<host>`, `project:<name>`, or `user:<name>`.
+
+## Queue Transcript Workflow
+
+Use `ingest_transcript` after an inbound queue item has been transcribed:
+
+```json
+{
+  "inbound_id": "queue-2026-05-08-001",
+  "transcript": "User asked to check OpenClaw gateway health after update.",
+  "scope": "openclaw:inbound",
+  "tags": ["telegram", "voice"],
+  "source": "openclaw:queue"
+}
+```
+
+The tool stores `inbound_id` as `inboundId` and searches existing active memories by that value first. Reprocessing the same queue item updates the previous memory instead of creating a duplicate.
+
+## SQLite Inbox
+
+For messenger history, keep SQLite as the source of truth and OpenClawRAG as the searchable memory/index layer.
+
+The local ingest script reads inbound JSONL and writes:
+
+- `conversations`: channel/chat identity;
+- `messages`: normalized inbound message rows;
+- `messages_fts`: SQLite FTS5 index over text, transcript, and sender name.
+
+Then, unless `--no-rag` is set, it calls `ingest_transcript` and stores the returned memory id in `messages.rag_memory_id`.
+For volume, the script commits in batches, tracks RAG status/errors, and uses a local RAG optimizer before writing memory.
+
+Example:
+
+```bash
+python3 scripts/inbox_ingest.py \
+  --queue /home/openclaw/.openclaw/inbound/QUEUE.jsonl \
+  --db /home/openclaw/.openclaw/inbox/inbox.sqlite3 \
+  --rag-store /home/openclaw/.openclaw/rag/memories.jsonl \
+  --batch-size 1000 \
+  --rag-policy transcript \
+  --rag-text-mode compact
+```
+
+RAG policies:
+
+- `transcript`: index only messages with transcripts. This is the default.
+- `trusted`: index messages from trusted senders.
+- `routed`: index messages routed outside the generic inbox.
+- `all`: index every message with text or transcript.
+- `none`: keep SQLite only.
+
+RAG text modes:
+
+- `compact`: store a cleaned searchable document with `inbound_id`, channel, chat, sender, trust status, route, and message text. This is the default.
+- `raw`: store only cleaned message text/transcript.
+
+Maintenance examples:
+
+```bash
+python3 scripts/inbox_ingest.py \
+  --db /home/openclaw/.openclaw/inbox/inbox.sqlite3 \
+  --optimize
+
+python3 scripts/inbox_ingest.py \
+  --db /home/openclaw/.openclaw/inbox/inbox.sqlite3 \
+  --retention-days 180 \
+  --optimize
+```
+
+Useful SQLite checks:
+
+```sql
+SELECT channel, chat_id, sender_name, text, transcript, received_at
+FROM messages
+ORDER BY received_at DESC
+LIMIT 20;
+
+SELECT messages.*
+FROM messages_fts
+JOIN messages ON messages.id = messages_fts.rowid
+WHERE messages_fts MATCH 'PLC OR насосная';
+```
 
 ## Seed Memories For OpenClaw
 

@@ -1,6 +1,6 @@
 # Installing OpenClawRAG Into OpenClaw
 
-Current version: `0.2.0`
+Current version: `0.4.0`
 
 This repository is intentionally not deployed automatically.
 

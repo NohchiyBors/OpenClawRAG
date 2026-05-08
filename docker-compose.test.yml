@@ -1,0 +1,16 @@
+services:
+  openclaw-rag:
+    build:
+      context: .
+    image: openclaw-rag:test
+    container_name: openclaw-rag-test
+    environment:
+      OPENCLAW_RAG_STORE: /data/rag/memories.jsonl
+    volumes:
+      - openclaw-rag-test-data:/data
+    stdin_open: true
+    tty: false
+
+volumes:
+  openclaw-rag-test-data:
+

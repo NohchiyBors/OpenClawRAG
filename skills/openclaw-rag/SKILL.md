@@ -28,6 +28,7 @@ Before answering or acting on infrastructure, project maintenance, updates, inci
 
 - Use `upsert` for stable runbooks, decisions, and preferences that may already exist.
 - Use `remember` for new incidents, notes, and one-off facts.
+- Use `ingest_transcript` for `QUEUE.jsonl -> transcript -> RAG` writes when an inbound queue/message id is available.
 - Use `update` when a specific memory id needs correction.
 - Use `forget` for wrong or obsolete memories.
 - Use `stats` before maintenance and `vacuum` only when compaction is intended.
@@ -36,9 +37,18 @@ Before answering or acting on infrastructure, project maintenance, updates, inci
 ## Recommended Scopes
 
 - `openclaw`: OpenClaw runtime, gateway, channels, update policy.
+- `openclaw:inbound`: transcribed inbound queue/message items.
 - `server:<host>`: host-specific operational facts, for example `server:openclaw`.
 - `project:<name>`: project-specific conventions.
 - `user:<name>`: stable user preferences.
+
+## Inbound Transcript Workflow
+
+When a queued inbound item has been transcribed:
+1. Read the queue item's stable `inbound_id`.
+2. Call `ingest_transcript` with `inbound_id`, the transcript text, relevant channel/source tags, and scope `openclaw:inbound` unless a narrower scope is clearly better.
+3. Reuse the same `inbound_id` on retries. The RAG server will update the existing memory instead of creating a duplicate.
+4. Do not store raw authentication material, session data, or one-time codes from messages.
 
 ## Good Memory Example
 

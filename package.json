@@ -1,6 +1,6 @@
 {
   "name": "openclaw-rag",
-  "version": "0.2.0",
+  "version": "0.4.0",
   "description": "Local RAG memory MCP server and OpenClaw skill for operational memory.",
   "type": "module",
   "bin": {
