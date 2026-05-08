@@ -1,0 +1,23 @@
+{
+  "name": "openclaw-rag",
+  "version": "0.1.0",
+  "description": "Local RAG memory MCP server and OpenClaw skill for operational memory.",
+  "type": "module",
+  "bin": {
+    "openclaw-rag": "./src/server.js"
+  },
+  "scripts": {
+    "start": "node ./src/server.js",
+    "smoke": "node ./src/server.js --smoke"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "openclaw",
+    "mcp",
+    "rag",
+    "memory"
+  ],
+  "license": "MIT"
+}
